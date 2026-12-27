@@ -1,11 +1,8 @@
-import os
 import tomllib
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-os.environ["POLI_DB_PATH"] = str(Path(__file__).resolve().parents[4] / "data" / "verify" / "baseline" / "data.duckdb")
-
 from backend.run_api import get_latest_polls
 
 

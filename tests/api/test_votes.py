@@ -1,9 +1,3 @@
-import os
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[4]
-os.environ["POLI_DB_PATH"] = str(ROOT / "data" / "verify" / "baseline" / "data.duckdb")
-
 import duckdb
 import pytest
 

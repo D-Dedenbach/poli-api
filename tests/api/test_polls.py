@@ -1,10 +1,4 @@
-import os
-from pathlib import Path
-
 import pytest
-
-ROOT = Path(__file__).resolve().parents[3]
-os.environ["POLI_DB_PATH"] = str(Path(__file__).resolve().parents[4] / "data" / "verify" / "baseline" / "data.duckdb")
 
 from backend.run_api import get_latest_polls
 
