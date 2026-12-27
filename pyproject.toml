@@ -1,0 +1,12 @@
+[project]
+name = "poli-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb==1.5.2",
+    "fastapi>=0.136.1",
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "pytz>=2026.6",
+    "uvicorn>=0.46.0",
+]
