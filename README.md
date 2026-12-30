@@ -26,6 +26,13 @@ Latest poll outcomes, newest first (`meeting_date`, then `poll_id`). Contract: `
 |-----------|---------|---------|
 | `skip` | 0 | 0 or more |
 | `limit` | 20 | 1 to 100 |
+| `q` | unset | Up to 200 characters; every space-separated word must occur in either case title |
+| `outcome` | unset | `Vedtaget` or `Forkastet` |
+| `before_date` / `before_id` | unset | Both together; continue after that poll |
+
+`q`, `outcome` and the continuation pair combine. Continuation uses
+`meeting_date DESC, poll_id DESC`, so new polls cannot shift an existing result
+list. Invalid parameters return status 422.
 
 `for_against_votes` and `absent_votes` are lists of `party_abbr`, `vote_type` (`For`, `Imod` or `Fravær`), `votes` and `fill` (colour, may be null).
 

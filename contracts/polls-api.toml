@@ -1,7 +1,10 @@
 name = "polls-api"
-version = "2.0"
+version = "2.1"
 provider = "api"
 endpoint = "GET /v2/polls/latest"
+# Response: JSON array ordered by meeting_date desc, poll_id desc.
+# Query: skip >= 0; limit 1..100; optional q; optional outcome;
+# optional before_date and before_id together continue after that poll.
 
 [fields]
 poll_id = "integer"

@@ -1,4 +1,5 @@
 import os
+import shutil
 
 import duckdb
 import pytest
@@ -67,6 +68,113 @@ def test_order_and_limits():
     assert client.get("/v2/polls/latest?skip=-1").status_code == 422
     assert client.get("/v2/polls/latest?limit=0").status_code == 422
     assert client.get("/v2/polls/latest?limit=101").status_code == 422
+
+
+def test_before_continues_after_poll():
+    response = client.get(
+        "/v2/polls/latest?before_date=2026-02-01T12:00:00%2B01:00&before_id=3"
+    )
+
+    assert response.status_code == 200
+    assert [poll["poll_id"] for poll in response.json()] == [2, 1]
+
+
+def test_new_poll_does_not_repeat(monkeypatch, tmp_path):
+    import backend.run_api as module
+
+    first = client.get("/v2/polls/latest?limit=1").json()[0]
+    copied = tmp_path / "data.duckdb"
+    shutil.copyfile(os.environ["POLI_DB_PATH"], copied)
+    database = duckdb.connect(str(copied))
+    database.execute(
+        """
+        INSERT INTO dev.app_poll_outcome
+        VALUES (
+            99, 'Endelig vedtagelse', TIMESTAMPTZ '2026-03-01 12:00:00+01', 'Vedtaget',
+            '3. behandling', '3. behandling', 'Full new title', 'New title',
+            'Forslag', NULL, 'Stadfæstet', '[]', '[]', 1.0, 1, 0, 0, 0, '[]'
+        )
+        """
+    )
+    monkeypatch.setattr(module, "conn", database)
+    response = client.get(
+        "/v2/polls/latest",
+        params={"before_date": first["meeting_date"], "before_id": first["poll_id"]},
+    )
+    assert 99 not in [poll["poll_id"] for poll in response.json()]
+    assert [poll["poll_id"] for poll in response.json()] == [2, 1]
+
+
+def test_before_needs_both():
+    assert client.get(
+        "/v2/polls/latest?before_date=2026-02-01T12:00:00%2B01:00"
+    ).status_code == 422
+    assert client.get("/v2/polls/latest?before_id=3").status_code == 422
+    assert client.get(
+        "/v2/polls/latest",
+        params={"before_date": "2026-02-01T12:00:00", "before_id": 3},
+    ).status_code == 422
+
+
+def test_search_matches_either_title():
+    full_title = client.get("/v2/polls/latest", params={"q": "miljøbeskyttelse"}).json()
+    short_title = client.get("/v2/polls/latest", params={"q": "Split"}).json()
+
+    assert [poll["poll_id"] for poll in full_title] == [1]
+    assert [poll["poll_id"] for poll in short_title] == [2]
+
+
+def test_search_needs_every_word_any_order():
+    response = client.get("/v2/polls/latest", params={"q": "lagring test co2"})
+
+    assert [poll["poll_id"] for poll in response.json()] == [1]
+
+
+def test_search_ignores_case_danish():
+    response = client.get("/v2/polls/latest", params={"q": "æBLE Ål"})
+
+    assert [poll["poll_id"] for poll in response.json()] == [1]
+
+
+@pytest.mark.parametrize("text", ["%", "_", "'", "<"])
+def test_search_special_characters_literal(text):
+    assert client.get("/v2/polls/latest", params={"q": text}).json() == []
+
+
+def test_blank_search_ignored():
+    assert client.get("/v2/polls/latest", params={"q": "   "}).json() == client.get(
+        "/v2/polls/latest"
+    ).json()
+
+
+def test_search_too_long_422():
+    assert client.get("/v2/polls/latest", params={"q": "x" * 201}).status_code == 422
+
+
+def test_outcome_filter():
+    response = client.get("/v2/polls/latest", params={"outcome": "Forkastet"})
+
+    assert [poll["poll_id"] for poll in response.json()] == [2]
+
+
+def test_outcome_combines_with_search_and_before():
+    response = client.get(
+        "/v2/polls/latest",
+        params={
+            "q": "case",
+            "outcome": "Vedtaget",
+            "before_date": "2026-02-01T12:00:00+01:00",
+            "before_id": 3,
+        },
+    )
+
+    assert [poll["poll_id"] for poll in response.json()] == [1]
+
+
+def test_unknown_outcome_422():
+    assert client.get(
+        "/v2/polls/latest", params={"outcome": "Udsat"}
+    ).status_code == 422
 
 
 def test_v1_endpoint_removed():

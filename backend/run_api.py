@@ -58,17 +58,43 @@ def parse_vote_slices(value: str | None) -> list[dict]:
     return slices
 
 
-def query_v2_polls(skip: int, limit: int) -> list[dict]:
+def query_v2_polls(
+    skip: int,
+    limit: int,
+    before_date: datetime | None = None,
+    before_id: int | None = None,
+    q: str | None = None,
+    outcome: Literal["Vedtaget", "Forkastet"] | None = None,
+) -> list[dict]:
     query = """
         SELECT poll_id, poll_type, meeting_date, adopted, case_title_short, case_category,
                for_against_votes, absent_votes, for_against_proportionality,
                total_for_votes, total_against_votes, total_absent_votes, total_abstain_votes
         FROM dev.app_poll_outcome
+    """
+    parameters: list = []
+    conditions: list[str] = []
+    if before_date is not None and before_id is not None:
+        conditions.append("(meeting_date < ? OR (meeting_date = ? AND poll_id < ?))")
+        parameters.extend([before_date, before_date, before_id])
+    for word in (q or "").split():
+        conditions.append(
+            "(contains(lower(case_title_short), lower(?)) "
+            "OR contains(lower(case_title), lower(?)))"
+        )
+        parameters.extend([word, word])
+    if outcome is not None:
+        conditions.append("adopted = ?")
+        parameters.append(outcome)
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+    query += """
         ORDER BY meeting_date DESC, poll_id DESC
         LIMIT ? OFFSET ?
     """
+    parameters.extend([limit, skip])
     cursor = conn.cursor()
-    result = cursor.execute(query, [limit, skip]).fetchall()
+    result = cursor.execute(query, parameters).fetchall()
     columns = [description[0] for description in cursor.description]
     polls = [dict(zip(columns, row)) for row in result]
 
@@ -87,9 +113,40 @@ def query_v2_polls(skip: int, limit: int) -> list[dict]:
 def get_latest_polls_v2(
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(20, ge=1, le=100, description="Number of records to return"),
+    before_date: datetime | None = Query(
+        None, description="Meeting date of the last poll already shown; requires before_id"
+    ),
+    before_id: int | None = Query(
+        None, description="ID of the last poll already shown; requires before_date"
+    ),
+    q: str | None = Query(
+        None,
+        max_length=200,
+        description="Every space-separated word must occur in either case title",
+    ),
+    outcome: Literal["Vedtaget", "Forkastet"] | None = Query(
+        None, description="Optional adopted outcome filter"
+    ),
 ):
+    if (before_date is None) != (before_id is None):
+        raise HTTPException(
+            status_code=422,
+            detail="before_date and before_id must be supplied together",
+        )
+    if before_date is not None and (
+        before_date.tzinfo is None or before_date.utcoffset() is None
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="before_date must include a timezone offset",
+        )
     try:
-        return [PollOutcome.model_validate(poll) for poll in query_v2_polls(skip, limit)]
+        return [
+            PollOutcome.model_validate(poll)
+            for poll in query_v2_polls(
+                skip, limit, before_date, before_id, q, outcome
+            )
+        ]
     except Exception as error:
         logging.exception("Unable to query latest poll outcomes")
         raise HTTPException(status_code=500, detail="Afstemningerne kan ikke hentes lige nu.")
