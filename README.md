@@ -16,6 +16,21 @@ export POLI_DB_PATH=/absolute/path/to/data/data.duckdb
 uv run uvicorn backend.run_api:app --host 127.0.0.1 --port 5000
 ```
 
+## Endpoints
+
+### `GET /v2/polls/latest`
+
+Latest poll outcomes, newest first (`meeting_date`, then `poll_id`). Contract: `contracts/polls-api.toml`; interactive documentation: `/docs`.
+
+| Parameter | Default | Allowed |
+|-----------|---------|---------|
+| `skip` | 0 | 0 or more |
+| `limit` | 20 | 1 to 100 |
+
+`for_against_votes` and `absent_votes` are lists of `party_abbr`, `vote_type` (`For`, `Imod` or `Fravær`), `votes` and `fill` (colour, may be null).
+
+A database or data error returns status 500 with a generic Danish message; the cause is logged.
+
 ## Verification
 
 ```bash
